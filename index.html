@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zoonose TCC — Visão Geral</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ── Lead editorial ── */
+    .lead {
+      font-family: var(--serif);
+      font-size: 19px;
+      font-weight: 400;
+      line-height: 1.55;
+      color: var(--ink-2);
+      max-width: 58ch;
+      margin-bottom: 18px;
+    }
+    .source-note {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: .1em;
+      color: var(--ink-3);
+      line-height: 1.7;
+    }
+
+    /* ── Arquitetura em camadas ── */
+    .arch-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0;
+      border-top: 1px solid var(--rule-strong);
+    }
+    .arch-col {
+      padding: 22px 24px 24px 0;
+      border-left: 1px solid var(--rule);
+      position: relative;
+    }
+    .arch-col:first-child { border-left: none; }
+    .arch-col:not(:first-child) { padding-left: 24px; }
+    .arch-col::before {
+      content: '';
+      position: absolute;
+      top: -1px; left: 0; right: 0;
+      height: 2px;
+    }
+    .col-c1::before { background: var(--ink-3); }
+    .col-c2::before { background: var(--c-humano); }
+    .col-c3::before { background: var(--c-agente); }
+    .col-c4::before { background: var(--accent); }
+    .col-c1, .col-c2, .col-c3, .col-c4 { background: transparent; }
+
+    .arch-col .layer-badge {
+      display: block;
+      font-family: var(--mono);
+      font-size: 9.5px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: .14em;
+      margin-bottom: 14px;
+    }
+    .badge-c1 { color: var(--ink-3); }
+    .badge-c2 { color: var(--c-humano); }
+    .badge-c3 { color: var(--c-agente); }
+    .badge-c4 { color: var(--accent); }
+
+    .arch-col h3 {
+      font-family: var(--serif);
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -.015em;
+      line-height: 1.25;
+      margin-bottom: 8px;
+    }
+    .arch-col p {
+      font-size: 13px;
+      color: var(--ink-3);
+      line-height: 1.6;
+      margin-bottom: 16px;
+    }
+    .arch-col ul { list-style: none; }
+    .arch-col ul li {
+      font-size: 12.5px;
+      color: var(--ink-2);
+      padding: 7px 0;
+      border-top: 1px solid var(--rule);
+      line-height: 1.4;
+    }
+    .arch-col a.go-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 18px;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: .12em;
+      text-decoration: none;
+      padding-bottom: 3px;
+      border-bottom: 1px solid currentColor;
+      transition: gap var(--t), opacity var(--t);
+    }
+    .arch-col a.go-btn:hover { gap: 12px; opacity: .65; }
+    .btn-c2 { color: var(--c-humano); }
+    .btn-c3 { color: var(--c-agente); }
+
+    /* ── Doenças ── */
+    .disease-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 0;
+      border-top: 1px solid var(--rule-strong);
+    }
+    .disease-card {
+      background: transparent;
+      border: none;
+      border-left: 1px solid var(--rule);
+      border-radius: 0;
+      box-shadow: none;
+      padding: 22px 24px 4px;
+      position: relative;
+    }
+    .disease-card:first-child { border-left: none; padding-left: 0; }
+    .disease-card::before {
+      content: '';
+      position: absolute;
+      top: -1px; left: 0; right: 0;
+      height: 2px;
+      background: var(--dc-color, var(--ink-3));
+    }
+    .disease-card h4 {
+      font-family: var(--serif);
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -.02em;
+      margin-bottom: 8px;
+    }
+    .disease-card .dc-tipo {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: .12em;
+      margin-bottom: 16px;
+      color: var(--dc-color, var(--ink-3));
+    }
+    .disease-card .dc-row {
+      font-size: 12.5px;
+      color: var(--ink-3);
+      line-height: 1.5;
+      padding: 8px 0;
+      border-top: 1px solid var(--rule);
+    }
+    .disease-card .dc-row span { font-weight: 500; color: var(--ink); }
+
+    /* 8 doenças → 4×2 (ou 2×4 em telas médias); cada linha recomeça sem filete à esquerda */
+    @media (min-width: 1181px) {
+      .disease-grid { grid-template-columns: repeat(4, 1fr); row-gap: 28px; }
+      .disease-card:nth-child(4n + 1) { border-left: none; padding-left: 0; }
+    }
+    @media (min-width: 901px) and (max-width: 1180px) {
+      .disease-grid { grid-template-columns: repeat(2, 1fr); row-gap: 28px; }
+      .disease-card:nth-child(2n + 1) { border-left: none; padding-left: 0; }
+    }
+
+    @media (max-width: 900px) {
+      .arch-grid, .disease-grid { grid-template-columns: 1fr; border-top: none; }
+      .arch-col, .disease-card {
+        border-left: none;
+        border-top: 1px solid var(--rule-strong);
+        padding-left: 0 !important;
+      }
+      .arch-col:not(:first-child) { padding-left: 0; }
+    }
+  </style>
+</head>
+<body>
+<div class="shell">
+  <div id="sidebar-mount"></div>
+  <main>
+    <div class="page-header">
+      <div class="eyebrow">TCC · Visualização de dados em saúde</div>
+      <h2>Zoonoses no Brasil</h2>
+      <p class="lead">Um sistema de visualização em quatro camadas que percorre o caminho do patógeno — do reservatório animal ao caso humano notificado.</p>
+      <p class="source-note">
+        Fonte: SINAN / DATASUS · microdados de casos confirmados, 2022–2025<br>
+        Referência metodológica: Zoonotic Web, CSH Vienna — Nature Communications, 2024
+      </p>
+    </div>
+
+    <div class="stat-row">
+      <div class="stat-box blue">  <span class="num">8</span>  <div class="lbl">Doenças mapeadas</div></div>
+      <div class="stat-box green"> <span class="num">11</span> <div class="lbl">Espécies e vetores</div></div>
+      <div class="stat-box amber"> <span class="num">26</span> <div class="lbl">Relações no grafo</div></div>
+      <div class="stat-box purple"><span class="num">4</span>  <div class="lbl">Camadas de dados</div></div>
+    </div>
+
+    <div class="card">
+      <h3>Arquitetura em camadas</h3>
+      <p class="card-sub">Como os dados fluem da coleta bruta até o grafo relacional que sintetiza as oito doenças.</p>
+      <div class="arch-grid">
+        <div class="arch-col col-c1">
+          <span class="layer-badge badge-c1">Camada 01</span>
+          <h3>Coleta de dados</h3>
+          <p>Microdados reais do SINAN, separados por doença.</p>
+          <ul><li>Casos humanos confirmados</li><li>Espécies hospedeiras</li><li>Agentes patogênicos</li><li>Vetores e reservatórios</li></ul>
+        </div>
+        <div class="arch-col col-c2">
+          <span class="layer-badge badge-c2">Camada 02</span>
+          <h3>Painéis individuais</h3>
+          <p>Cada fonte analisada isoladamente, no seu próprio recorte.</p>
+          <ul><li>Série temporal de casos</li><li>Sazonalidade mensal</li><li>Distribuição por UF</li><li>Perfil dos agentes</li></ul>
+          <a class="go-btn btn-c2" href="pages/camada2-humanos.html">Ver painéis <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="arch-col col-c3">
+          <span class="layer-badge badge-c3">Camada 03</span>
+          <h3>Grafo relacional</h3>
+          <p>A síntese: hospedeiro ↔ agente ↔ humano em um só espaço.</p>
+          <ul><li>Nós: espécies e patógenos</li><li>Arestas: relações de transmissão</li><li>Raiva com dado oficial</li><li>Layout dirigido por força</li></ul>
+          <a class="go-btn btn-c3" href="pages/camada3-grafo.html">Ver grafo <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="arch-col col-c4">
+          <span class="layer-badge badge-c4">Camada 04</span>
+          <h3>Filtro interativo</h3>
+          <p>Comportamento transversal — atravessa todas as camadas.</p>
+          <ul><li>Filtro por espécie</li><li>Filtro por patógeno</li><li>Destaque de caminhos</li><li>Painéis reativos</li></ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Doenças mapeadas neste protótipo</h3>
+      <p class="card-sub">Zoonoses e arboviroses de notificação compulsória no Brasil.</p>
+      <div class="disease-grid">
+        <div class="disease-card" style="--dc-color:#5b4b8a">
+          <h4>Leptospirose</h4>
+          <div class="dc-tipo">Bactéria · CID A27</div>
+          <div class="dc-row">Reservatório <span>Roedores, bovinos, cães</span></div>
+          <div class="dc-row">Transmissão <span>Água e solo contaminados</span></div>
+        </div>
+        <div class="disease-card" style="--dc-color:#8e6516">
+          <h4>Raiva</h4>
+          <div class="dc-tipo">Vírus · CID A82</div>
+          <div class="dc-row">Reservatório <span>Morcegos, cães, primatas</span></div>
+          <div class="dc-row">Transmissão <span>Mordida</span></div>
+        </div>
+        <div class="disease-card" style="--dc-color:#1b5e63">
+          <h4>Dengue</h4>
+          <div class="dc-tipo">Vírus · CID A90</div>
+          <div class="dc-row">Vetor <span>Aedes aegypti</span></div>
+          <div class="dc-row">Transmissão <span>Picada do vetor</span></div>
+        </div>
+        <div class="disease-card" style="--dc-color:#a6432d">
+          <h4>Febre Maculosa</h4>
+          <div class="dc-tipo">Bactéria · CID A77</div>
+          <div class="dc-row">Vetor <span>Carrapato Amblyomma</span></div>
+          <div class="dc-row">Reservatório <span>Bovinos, roedores</span></div>
+        </div>
+        <div class="disease-card" style="--dc-color:#4c6330">
+          <h4>Hantavirose</h4>
+          <div class="dc-tipo">Vírus · CID A98.5</div>
+          <div class="dc-row">Reservatório <span>Roedores silvestres</span></div>
+          <div class="dc-row">Transmissão <span>Inalação de aerossóis de excretas</span></div>
+        </div>
+        <div class="disease-card" style="--dc-color:#9c3d6b">
+          <h4>Leishmaniose Visceral</h4>
+          <div class="dc-tipo">Protozoário · CID B55.0</div>
+          <div class="dc-row">Reservatório <span>Cão doméstico</span></div>
+          <div class="dc-row">Vetor <span>Mosquito-palha (flebotomíneo)</span></div>
+        </div>
+        <div class="disease-card" style="--dc-color:#7a5230">
+          <h4>Doença de Chagas</h4>
+          <div class="dc-tipo">Protozoário · CID B57</div>
+          <div class="dc-row">Reservatório <span>Gambá/marsupiais</span></div>
+          <div class="dc-row">Vetor <span>Barbeiro (triatomíneo)</span></div>
+        </div>
+        <div class="disease-card" style="--dc-color:#3f6f99">
+          <h4>Leishmaniose Tegumentar</h4>
+          <div class="dc-tipo">Protozoário · CID B55.1</div>
+          <div class="dc-row">Reservatório <span>Roedores silvestres, gambá</span></div>
+          <div class="dc-row">Vetor <span>Mosquito-palha (flebotomíneo)</span></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="data/sidebar.js"></script>
+<script>renderSidebar('index.html');</script>
+</body>
+</html>

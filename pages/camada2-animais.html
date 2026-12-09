@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Camada 2 · Dados Animais — Zoonose TCC</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script src="../vendor/d3.v7.9.0.min.js"></script>
+  <script src="../data/dados.js"></script>
+  <script src="../data/sidebar.js"></script>
+  <style>
+    .host-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 1px;
+      background: var(--rule);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+    }
+    .host-card {
+      background: var(--surface);
+      border: none;
+      border-radius: 0;
+      padding: 20px 16px 18px;
+      cursor: pointer;
+      text-align: center;
+      transition: background var(--t), box-shadow var(--t);
+      position: relative;
+    }
+    .host-card::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border: 1px solid transparent;
+      pointer-events: none;
+      transition: border-color var(--t);
+    }
+    .host-card:hover { background: var(--paper-sunk); }
+    .host-card.active { background: var(--paper-sunk); }
+    .host-card.active::after { border-color: var(--accent); }
+    .host-card .hc-icon { font-size: 26px; line-height: 1; margin-bottom: 12px; filter: saturate(.85); }
+    .host-card .hc-nome {
+      font-family: var(--serif);
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -.01em;
+      line-height: 1.2;
+      margin-bottom: 10px;
+    }
+    .host-card .hc-cat {
+      font-family: var(--mono);
+      font-size: 8.5px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: .12em;
+      padding: 3px 7px;
+      border-radius: var(--radius-sm);
+    }
+    .cat-domestico { background: rgba(95, 122, 58, .13);  color: var(--c-domestico-ink); }
+    .cat-silvestre { background: rgba(192, 138, 46, .16); color: var(--c-silvestre-ink); }
+    .cat-vetor     { background: rgba(166, 67, 45, .11);  color: var(--accent-deep); }
+
+    .doenca-badge {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 9.5px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: .1em;
+      padding: 4px 8px;
+      border-radius: var(--radius-sm);
+      margin: 4px 4px 0 0;
+    }
+    .detail-panel {
+      background: transparent;
+      border: none;
+      border-top: 1px solid var(--rule-strong);
+      border-radius: 0;
+      padding: 22px 0 0;
+      margin-top: 24px;
+      min-height: 92px;
+    }
+    .detail-panel h4 {
+      font-family: var(--serif);
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -.02em;
+      margin-bottom: 12px;
+    }
+    .detail-panel p { font-size: 13.5px; color: var(--ink-2); line-height: 1.65; margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+<div class="shell">
+  <div id="sidebar-mount"></div>
+  <main>
+    <div class="page-header">
+      <div class="eyebrow">Camada 2 — Painel de dados animais</div>
+      <h2>Hospedeiros, reservatórios e vetores</h2>
+      <p>As espécies que sustentam os ciclos de transmissão. A raiva tem dado oficial de espécie agressora no SINAN; as demais relações vêm da literatura epidemiológica.</p>
+    </div>
+
+    <div class="stat-row">
+      <div class="stat-box green"> <span class="num" id="n-domestico"></span><div class="lbl">Espécies domésticas</div></div>
+      <div class="stat-box amber"> <span class="num" id="n-silvestre"></span><div class="lbl">Espécies silvestres</div></div>
+      <div class="stat-box coral"> <span class="num" id="n-vetor"></span><div class="lbl">Vetores artrópodes</div></div>
+      <div class="stat-box blue">  <span class="num" id="n-arestas"></span><div class="lbl">Relações mapeadas</div></div>
+    </div>
+
+    <div class="card">
+      <h3>Espécies mapeadas</h3>
+      <p class="card-sub">Selecione uma espécie para ver as doenças associadas e seu papel no ciclo.</p>
+      <div class="host-grid" id="host-grid"></div>
+      <div class="detail-panel" id="detail-panel">
+        <p style="color:var(--ink-3)">Selecione uma espécie acima para ver os detalhes.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Agentes por espécie hospedeira</h3>
+      <p class="card-sub">Espécies com mais conexões funcionam como nós críticos no grafo da Camada 3 — remover uma delas fragmenta a rede.</p>
+      <div class="chart-wrap"><svg id="svg-host"></svg></div>
+    </div>
+
+    <div class="card">
+      <h3>Perfil de relações por tipo</h3>
+      <p class="card-sub">Reservatório mantém o agente em circulação · Vetor transmite entre hospedeiros · Hospedeiro final é o destino do ciclo.</p>
+      <div class="chart-wrap"><svg id="svg-tipo"></svg></div>
+      <div class="legend" id="leg-tipo"></div>
+    </div>
+  </main>
+</div>
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+renderSidebar('camada2-animais.html');
+const tip = d3.select('#tooltip');
+function showTip(e,html){tip.style('opacity',1).style('left',e.clientX+14+'px').style('top',e.clientY-40+'px').html(html);}
+function hideTip(){tip.style('opacity',0);}
+
+const catClass={domestico:'cat-domestico',silvestre:'cat-silvestre',vetor:'cat-vetor'};
+const catLabel={domestico:'Doméstico',silvestre:'Silvestre',vetor:'Vetor'};
+// cores escurecidas onde o tom base não tem contraste como texto (raiva, hanta)
+const coresDoenca={lepto:'#5b4b8a',raiva:'#8e6516',dengue:'#1b5e63',maculosa:'#a6432d',hanta:'#4c6330',leishv:'#9c3d6b',chagas:'#7a5230',leisht:'#3f6f99'};
+const nomeDoenca={lepto:'Leptospirose',raiva:'Raiva',dengue:'Dengue',maculosa:'F. Maculosa',hanta:'Hantavirose',leishv:'Leish. Visceral',chagas:'D. de Chagas',leisht:'Leish. Tegumentar'};
+
+// contagens derivadas de Dados — acompanham o grafo quando ele cresce
+['domestico','silvestre','vetor'].forEach(c=>{document.getElementById('n-'+c).textContent=Dados.hospedeiros.filter(h=>h.categoria===c).length;});
+document.getElementById('n-arestas').textContent=Dados.arestas.length;
+
+function doencasDe(hostId){
+  return [...new Set(Dados.arestas.filter(a=>a.source===hostId).map(a=>a.target).filter(a=>Dados.agentes.find(ag=>ag.id===a)))];
+}
+
+const grid=document.getElementById('host-grid');
+const detail=document.getElementById('detail-panel');
+Dados.hospedeiros.filter(h=>h.id!=='humano').forEach(h=>{
+  const doencas=doencasDe(h.id);
+  const card=document.createElement('div');
+  card.className='host-card';
+  card.innerHTML=`<div class="hc-icon">${h.icone}</div><div class="hc-nome">${h.nome}</div><span class="hc-cat ${catClass[h.categoria]}">${catLabel[h.categoria]}</span>`;
+  card.addEventListener('click',()=>{
+    document.querySelectorAll('.host-card').forEach(c=>c.classList.remove('active')); card.classList.add('active');
+    const badges=doencas.map(d=>`<span class="doenca-badge" style="background:${coresDoenca[d]}22;color:${coresDoenca[d]}">${nomeDoenca[d]}</span>`).join('');
+    detail.innerHTML=`<h4>${h.icone} ${h.nome} <span style="font-weight:400;font-size:12px;color:var(--muted)">(${catLabel[h.categoria]})</span></h4>
+      <p>Doenças associadas: ${doencas.length?badges:'<em>nenhuma direta</em>'}</p>
+      <p style="margin-top:8px;font-size:12px;color:var(--muted)">${h.categoria==='vetor'?'Vetor artrópode — transmite o agente entre reservatórios e o hospedeiro final.':h.categoria==='silvestre'?'Reservatório silvestre — mantém o agente em circulação na natureza.':'Reservatório doméstico — a proximidade com humanos aumenta o risco de transbordamento.'}</p>`;
+  });
+  grid.appendChild(card);
+});
+
+// nº de doenças por hospedeiro
+(function(){
+  const dataH=Dados.hospedeiros.filter(h=>h.id!=='humano').map(h=>({nome:h.nome,icone:h.icone,cat:h.categoria,n:doencasDe(h.id).length})).sort((a,b)=>b.n-a.n);
+  const m={top:16,right:24,bottom:40,left:160}, W=680, H=m.top+m.bottom+dataH.length*26;
+  const iW=W-m.left-m.right, iH=H-m.top-m.bottom;
+  const corCat={domestico:'#5f7a3a',silvestre:'#c08a2e',vetor:'#a6432d'};
+  const svg=d3.select('#svg-host').attr('width',W).attr('height',H);
+  const g=svg.append('g').attr('transform',`translate(${m.left},${m.top})`);
+  const y=d3.scaleBand().domain(dataH.map(d=>d.nome)).range([0,iH]).padding(0.3);
+  const x=d3.scaleLinear().domain([0,d3.max(dataH,d=>d.n)+1]).range([0,iW]);
+  g.append('g').attr('class','axis').call(d3.axisLeft(y).tickSize(0).tickPadding(8));
+  // contagem de agentes é inteira — evita ticks fracionários (0.5, 1.5, …)
+  const nTicks=Math.max(1,Math.min(5,Math.ceil(x.domain()[1])));
+  g.append('g').attr('class','axis').attr('transform',`translate(0,${iH})`).call(d3.axisBottom(x).ticks(nTicks).tickSize(0).tickPadding(8));
+  g.selectAll('.domain').remove();
+  g.selectAll('rect.bar').data(dataH).join('rect').attr('class','bar').attr('y',d=>y(d.nome)).attr('height',y.bandwidth()).attr('x',0).attr('width',0).attr('rx',1).attr('fill',d=>corCat[d.cat])
+    .on('mouseenter',(e,d)=>showTip(e,`<strong>${d.icone} ${d.nome}</strong>${d.n} agente(s) associado(s)`)).on('mouseleave',hideTip)
+    .transition().duration(700).delay((_,i)=>i*60).attr('width',d=>x(d.n));
+  g.selectAll('text.lbl').data(dataH).join('text').attr('class','lbl').attr('x',d=>x(d.n)+7).attr('y',d=>y(d.nome)+y.bandwidth()/2+4).attr('font-size',11).attr('font-family','IBM Plex Mono, monospace').attr('fill','#1a1917').text(d=>d.n||'—');
+})();
+
+// donut tipos de relação
+(function(){
+  const contagem={reservatorio:0,vetor:0,hospedeiro_final:0};
+  Dados.arestas.forEach(a=>contagem[a.tipo]++);
+  const data=[{tipo:'Reservatório',n:contagem.reservatorio,cor:'#5f7a3a'},{tipo:'Vetor',n:contagem.vetor,cor:'#a6432d'},{tipo:'Hospedeiro final',n:contagem.hospedeiro_final,cor:'#1b5e63'}];
+  const W=300,H=240,cx=120,cy=115;
+  const svg=d3.select('#svg-tipo').attr('width',W).attr('height',H);
+  const g=svg.append('g').attr('transform',`translate(${cx},${cy})`);
+  const pie=d3.pie().value(d=>d.n).sort(null).padAngle(.03);
+  const arc=d3.arc().innerRadius(55).outerRadius(100);
+  const arcH=d3.arc().innerRadius(55).outerRadius(112);
+  g.selectAll('path').data(pie(data)).join('path').attr('fill',d=>d.data.cor).attr('opacity',.9).attr('stroke','#f4f2ec').attr('stroke-width',2)
+    .each(function(d){this._c={startAngle:d.startAngle,endAngle:d.startAngle};})
+    .on('mouseenter',function(e,d){d3.select(this).transition().duration(150).attr('d',arcH);showTip(e,`<strong>${d.data.tipo}</strong>${d.data.n} relações`);})
+    .on('mouseleave',function(){d3.select(this).transition().duration(150).attr('d',arc);hideTip();})
+    .transition().duration(800).attrTween('d',function(d){const i=d3.interpolate(this._c,d);return t=>arc(i(t));});
+  g.selectAll('text.sl').data(pie(data)).join('text').attr('class','sl').attr('transform',d=>{const[x,y]=arc.centroid(d);const a=Math.atan2(y,x);return `translate(${Math.cos(a)*118},${Math.sin(a)*118})`;}).attr('text-anchor',d=>{const mid=(d.startAngle+d.endAngle)/2;return mid<Math.PI?'start':'end';}).attr('font-size',11).attr('font-family','IBM Plex Mono, monospace').attr('fill','#1a1917').attr('font-weight',500).text(d=>d.data.n);
+  const leg=document.getElementById('leg-tipo');
+  data.forEach(d=>{leg.innerHTML+=`<div class="legend-item"><div class="legend-dot" style="background:${d.cor}"></div>${d.tipo}</div>`;});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Camada 2 · Dados Humanos — Zoonose TCC</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script src="../vendor/d3.v7.9.0.min.js"></script>
+  <script src="../data/dados.js"></script>
+  <script src="../data/sidebar.js"></script>
+  <style>
+    /* 8 doenças → grade 4×2; o total da Dengue (8 dígitos) cabe em 28px */
+    @media (min-width: 901px) {
+      #stat-row { grid-template-columns: repeat(4, 1fr); }
+      #stat-row .stat-box:nth-child(4n + 1) { border-left: none; padding-left: 0; }
+      #stat-row .stat-box:nth-child(n + 5) { border-top: 1px solid var(--rule); }
+    }
+    #stat-row .stat-box .num { font-size: 28px; }
+  </style>
+</head>
+<body>
+<div class="shell">
+  <div id="sidebar-mount"></div>
+  <main>
+    <div class="page-header">
+      <div class="eyebrow">Camada 2 — Painel de dados humanos</div>
+      <h2>Casos humanos confirmados</h2>
+      <p>Série temporal, sazonalidade e distribuição geográfica das oito doenças. Cada gráfico usa escala independente — a comparação aqui é de <em>forma</em>, não de magnitude.</p>
+    </div>
+
+    <div class="stat-row" id="stat-row"></div>
+
+    <div class="card">
+      <h3>Evolução anual de casos</h3>
+      <p class="card-sub">Casos confirmados por ano de notificação. Fonte: SINAN/DATASUS, 2022–2025.</p>
+      <div class="controls" id="ctrl-ano"></div>
+      <div class="chart-wrap"><svg id="svg-ano"></svg></div>
+    </div>
+
+    <div class="card">
+      <h3>Sazonalidade mensal</h3>
+      <p class="card-sub">Distribuição dos casos ao longo do ano civil, somando o período 2022–2025.</p>
+      <div class="controls" id="ctrl-sazon"></div>
+      <div class="chart-wrap"><svg id="svg-sazon"></svg></div>
+    </div>
+
+    <div class="card">
+      <h3>Casos por estado</h3>
+      <p class="card-sub">Unidades federativas com maior número de casos confirmados — até doze; doenças com menos estados notificantes mostram apenas os existentes.</p>
+      <div class="controls" id="ctrl-uf"></div>
+      <div class="chart-wrap"><svg id="svg-uf"></svg></div>
+    </div>
+  </main>
+</div>
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+renderSidebar('camada2-humanos.html');
+const tip = d3.select('#tooltip');
+function showTip(e,html){tip.style('opacity',1).style('left',e.clientX+14+'px').style('top',e.clientY-40+'px').html(html);}
+function hideTip(){tip.style('opacity',0);}
+
+// A ordem e o conjunto de doenças vêm de DadosReais.doencas; os mapas abaixo só dão rótulo e cor.
+const DOENCAS = Object.keys(DadosReais.doencas);
+const nomeDoenca = { dengue:'Dengue', lepto:'Leptospirose', raiva:'Raiva', maculosa:'F. Maculosa',
+                     hanta:'Hantavirose', leishv:'Leish. Visceral', chagas:'D. de Chagas', leisht:'Leish. Tegumentar' };
+const corDoenca  = { dengue:'#1b5e63', lepto:'#5b4b8a', raiva:'#c08a2e', maculosa:'#a6432d',
+                     hanta:'#5f7a3a', leishv:'#9c3d6b', chagas:'#7a5230', leisht:'#3f6f99' };
+DOENCAS.forEach(d => { nomeDoenca[d] ??= d; corDoenca[d] ??= '#85807a'; });
+
+// ── Botões de seleção (mesmo conjunto nos três gráficos) ──
+['ctrl-ano','ctrl-sazon','ctrl-uf'].forEach(id => {
+  document.getElementById(id).innerHTML = DOENCAS.map((d,i) =>
+    `<button class="btn${i===0?' active':''}" data-d="${d}">${nomeDoenca[d]}</button>`).join('');
+});
+
+// ── Stats ──
+(function(){
+  const row = document.getElementById('stat-row');
+  DOENCAS.forEach(d => {
+    const total = Object.values(DadosReais.doencas[d].por_ano || {}).reduce((a,b)=>a+b,0);
+    row.innerHTML += `<div class="stat-box"><span class="num" style="color:${corDoenca[d]}">${total.toLocaleString('pt-BR')}</span><div class="lbl">${nomeDoenca[d]} (total)</div></div>`;
+  });
+})();
+
+// ── Gráfico 1: evolução anual (barras) ──
+(function(){
+  const m={top:16,right:20,bottom:36,left:64}, W=680, H=240;
+  const iW=W-m.left-m.right, iH=H-m.top-m.bottom;
+  const svg=d3.select('#svg-ano').attr('width',W).attr('height',H);
+  const g=svg.append('g').attr('transform',`translate(${m.left},${m.top})`);
+  const gx=g.append('g').attr('class','axis').attr('transform',`translate(0,${iH})`);
+  const gy=g.append('g').attr('class','axis');
+
+  function render(d){
+    const dados=DadosReais.doencas[d].por_ano;
+    const anos=Object.keys(dados).sort();
+    const x=d3.scaleBand().domain(anos).range([0,iW]).padding(0.3);
+    const y=d3.scaleLinear().domain([0,d3.max(anos,a=>dados[a])*1.15]).range([iH,0]);
+    // Com poucos casos (Raiva: máx. 3) o passo automático fica fracionário e o
+    // formato SI imprime "500m" para meio caso. Limita os ticks ao span inteiro.
+    const nTicks=Math.max(1,Math.min(5,Math.ceil(y.domain()[1])));
+    gx.transition().duration(400).call(d3.axisBottom(x).tickSize(0).tickPadding(8));
+    gy.transition().duration(400).call(d3.axisLeft(y).ticks(nTicks).tickSize(-iW).tickFormat(d3.format('~s'))).selectAll('.tick line').attr('stroke','#e5e1d8');
+    g.selectAll('.domain').remove();
+    const bars=g.selectAll('rect.bar').data(anos);
+    const todas=bars.enter().append('rect').attr('class','bar').attr('x',a=>x(a)).attr('width',x.bandwidth()).attr('rx',1).attr('y',iH).attr('height',0)
+      .merge(bars);
+    // Handlers DEPOIS do merge: precisam ser reatribuídos a cada render(d) para a
+    // closure enxergar a doença atual. No enter() eles só rodam uma vez — as barras
+    // seguintes reusam os mesmos elementos e o tooltip congela na primeira doença.
+    todas
+      .on('mouseenter',(e,a)=>showTip(e,`<strong>${nomeDoenca[d]} — ${a}</strong>${dados[a].toLocaleString('pt-BR')} casos`))
+      .on('mouseleave',hideTip);
+    todas.transition().duration(500).delay((_,i)=>i*60)
+      .attr('x',a=>x(a)).attr('width',x.bandwidth()).attr('y',a=>y(dados[a])).attr('height',a=>iH-y(dados[a])).attr('fill',corDoenca[d]);
+    bars.exit().remove();
+  }
+  render(DOENCAS[0]);
+  document.getElementById('ctrl-ano').addEventListener('click',e=>{
+    const b=e.target.closest('[data-d]'); if(!b)return;
+    document.querySelectorAll('#ctrl-ano .btn').forEach(x=>x.classList.remove('active')); b.classList.add('active');
+    render(b.dataset.d);
+  });
+})();
+
+// ── Gráfico 2: sazonalidade (área/linha) ──
+(function(){
+  const m={top:16,right:20,bottom:36,left:64}, W=680, H=240;
+  const iW=W-m.left-m.right, iH=H-m.top-m.bottom;
+  const svg=d3.select('#svg-sazon').attr('width',W).attr('height',H);
+  const defs=svg.append('defs');
+  const g=svg.append('g').attr('transform',`translate(${m.left},${m.top})`);
+  const gx=g.append('g').attr('class','axis').attr('transform',`translate(0,${iH})`);
+  const gy=g.append('g').attr('class','axis');
+
+  function render(d){
+    const pm=DadosReais.doencas[d].por_mes;
+    const dados=DadosReais.meses.map((nome,i)=>({mes:nome, valor: pm[i+1]||0}));
+    const x=d3.scalePoint().domain(dados.map(v=>v.mes)).range([0,iW]);
+    const y=d3.scaleLinear().domain([0,d3.max(dados,v=>v.valor)*1.15||1]).range([iH,0]);
+    const nTicks=Math.max(1,Math.min(5,Math.ceil(y.domain()[1])));
+    gx.call(d3.axisBottom(x).tickSize(0).tickPadding(8));
+    gy.transition().duration(400).call(d3.axisLeft(y).ticks(nTicks).tickSize(-iW).tickFormat(d3.format('~s'))).selectAll('.tick line').attr('stroke','#e5e1d8');
+    g.selectAll('.domain').remove();
+
+    const cor=corDoenca[d];
+    defs.selectAll('*').remove();
+    const grad=defs.append('linearGradient').attr('id','sg').attr('x1',0).attr('y1',0).attr('x2',0).attr('y2',1);
+    grad.append('stop').attr('offset','0%').attr('stop-color',cor).attr('stop-opacity',.22);
+    grad.append('stop').attr('offset','100%').attr('stop-color',cor).attr('stop-opacity',0);
+    const area=d3.area().x(v=>x(v.mes)).y0(iH).y1(v=>y(v.valor)).curve(d3.curveMonotoneX);
+    const line=d3.line().x(v=>x(v.mes)).y(v=>y(v.valor)).curve(d3.curveMonotoneX);
+
+    g.selectAll('.area-p').remove(); g.selectAll('.line-p').remove(); g.selectAll('.dot').remove();
+    g.append('path').attr('class','area-p').datum(dados).attr('fill','url(#sg)').attr('d',area).attr('opacity',0).transition().duration(400).attr('opacity',1);
+    const lp=g.append('path').attr('class','line-p').datum(dados).attr('fill','none').attr('stroke',cor).attr('stroke-width',1.8).attr('d',line);
+    const len=lp.node().getTotalLength();
+    lp.attr('stroke-dasharray',len).attr('stroke-dashoffset',len).transition().duration(800).ease(d3.easeLinear).attr('stroke-dashoffset',0);
+    g.selectAll('.dot').data(dados).join('circle').attr('class','dot').attr('cx',v=>x(v.mes)).attr('cy',v=>y(v.valor)).attr('r',3.5).attr('fill',cor).attr('stroke','#f4f2ec').attr('stroke-width',1.5)
+      .on('mouseenter',(e,v)=>showTip(e,`<strong>${v.mes}</strong>${v.valor.toLocaleString('pt-BR')} casos`)).on('mouseleave',hideTip);
+  }
+  render(DOENCAS[0]);
+  document.getElementById('ctrl-sazon').addEventListener('click',e=>{
+    const b=e.target.closest('[data-d]'); if(!b)return;
+    document.querySelectorAll('#ctrl-sazon .btn').forEach(x=>x.classList.remove('active')); b.classList.add('active');
+    render(b.dataset.d);
+  });
+})();
+
+// ── Gráfico 3: por UF (barras horizontais, top 12) ──
+(function(){
+  const m={top:16,right:40,bottom:30,left:44}, W=680, H=320;
+  const iW=W-m.left-m.right, iH=H-m.top-m.bottom;
+  const svg=d3.select('#svg-uf').attr('width',W).attr('height',H);
+  const g=svg.append('g').attr('transform',`translate(${m.left},${m.top})`);
+  const gx=g.append('g').attr('class','axis').attr('transform',`translate(0,${iH})`);
+  const gy=g.append('g').attr('class','axis');
+
+  function render(d){
+    const pu=DadosReais.doencas[d].por_uf;
+    const dados=Object.entries(pu).map(([uf,v])=>({uf,valor:v})).filter(x=>x.valor>0).sort((a,b)=>b.valor-a.valor).slice(0,12);
+    const y=d3.scaleBand().domain(dados.map(x=>x.uf)).range([0,iH]).padding(0.25);
+    const x=d3.scaleLinear().domain([0,d3.max(dados,x=>x.valor)*1.1||1]).range([0,iW]);
+    const nTicks=Math.max(1,Math.min(5,Math.ceil(x.domain()[1])));
+    gy.transition().duration(400).call(d3.axisLeft(y).tickSize(0).tickPadding(8));
+    gx.transition().duration(400).call(d3.axisBottom(x).ticks(nTicks).tickSize(0).tickFormat(d3.format('~s')));
+    g.selectAll('.domain').remove();
+    const bars=g.selectAll('rect.bar').data(dados, v=>v.uf);
+    const todas=bars.enter().append('rect').attr('class','bar').attr('y',v=>y(v.uf)).attr('height',y.bandwidth()).attr('x',0).attr('rx',1).attr('width',0)
+      .merge(bars);
+    // Mesma correção: aqui o valor saía certo (o dado é reassociado pela key function),
+    // mas nomeDoenca[d] ficava preso na doença da primeira renderização daquela UF.
+    todas
+      .on('mouseenter',(e,v)=>showTip(e,`<strong>${v.uf} — ${nomeDoenca[d]}</strong>${v.valor.toLocaleString('pt-BR')} casos`))
+      .on('mouseleave',hideTip);
+    todas.transition().duration(500).delay((_,i)=>i*30)
+      .attr('y',v=>y(v.uf)).attr('height',y.bandwidth()).attr('width',v=>x(v.valor)).attr('fill',corDoenca[d]);
+    bars.exit().remove();
+  }
+  render(DOENCAS[0]);
+  document.getElementById('ctrl-uf').addEventListener('click',e=>{
+    const b=e.target.closest('[data-d]'); if(!b)return;
+    document.querySelectorAll('#ctrl-uf .btn').forEach(x=>x.classList.remove('active')); b.classList.add('active');
+    render(b.dataset.d);
+  });
+})();
+</script>
+</body>
+</html>

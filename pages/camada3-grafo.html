@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Camada 3 · Grafo Relacional — Zoonose TCC</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script src="../vendor/d3.v7.9.0.min.js"></script>
+  <script src="../data/dados.js"></script>
+  <script src="../data/sidebar.js"></script>
+  <style>
+    .grafo-shell { display: grid; grid-template-columns: 1fr 296px; gap: 28px; align-items: start; }
+
+    #graph-wrap {
+      background: var(--paper-sunk);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      position: relative;
+    }
+    #graph-wrap .graph-hint {
+      position: absolute;
+      top: 14px; left: 16px;
+      font-family: var(--mono);
+      font-size: 9.5px;
+      text-transform: uppercase;
+      letter-spacing: .1em;
+      color: var(--ink-3);
+      background: rgba(251, 250, 247, .86);
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      pointer-events: none;
+    }
+
+    .info-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      background: transparent;
+      border: none;
+      padding: 0;
+      min-height: 0;
+    }
+    .ip-card {
+      background: transparent;
+      border: none;
+      border-top: 1px solid var(--rule-strong);
+      border-radius: 0;
+      box-shadow: none;
+      padding: 20px 0 24px;
+    }
+    .ip-card:first-child { border-top: none; padding-top: 0; }
+    .ip-card h4 {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      font-family: var(--mono);
+      font-size: 9.5px;
+      font-weight: 500;
+      color: var(--ink-3);
+      text-transform: uppercase;
+      letter-spacing: .14em;
+      margin-bottom: 14px;
+    }
+    .ip-selected-name {
+      font-family: var(--serif);
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -.022em;
+      line-height: 1.15;
+      margin-bottom: 10px;
+    }
+    .ip-selected-type {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: .12em;
+      padding: 4px 8px;
+      border-radius: var(--radius-sm);
+      margin-bottom: 14px;
+    }
+    .ip-row { font-size: 13px; color: var(--ink-3); margin-bottom: 6px; }
+    .ip-row span { font-weight: 500; color: var(--ink); }
+    .ip-placeholder { font-size: 13px; color: var(--ink-3); line-height: 1.65; }
+
+    .conn-list { list-style: none; }
+    .conn-list li {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 12.5px;
+      color: var(--ink-2);
+      padding: 9px 0;
+      border-bottom: 1px solid var(--rule);
+    }
+    .conn-list li:last-child { border-bottom: none; padding-bottom: 0; }
+    .conn-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .conn-tipo {
+      font-family: var(--mono);
+      font-size: 8.5px;
+      text-transform: uppercase;
+      letter-spacing: .1em;
+      color: var(--ink-3);
+      margin-left: auto;
+      padding-left: 8px;
+      white-space: nowrap;
+    }
+
+    .graph-legend { display: flex; flex-direction: column; gap: 11px; }
+    .gl-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+      color: var(--ink-2);
+    }
+    .gl-circle { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
+    .gl-line { width: 22px; height: 2px; flex-shrink: 0; }
+    /* origem do dado — neutro, para não competir com a cor do tipo */
+    .gl-solid  { background: var(--ink-2); }
+    .gl-dashed { background: repeating-linear-gradient(90deg, var(--ink-2) 0 5px, transparent 5px 9px); }
+    .gl-note {
+      margin-top: 15px;
+      font-size: 11.5px;
+      line-height: 1.65;
+      color: var(--ink-3);
+    }
+    /* diz qual canal visual esta legenda descreve */
+    .h4-hint {
+      flex-shrink: 0;
+      font-weight: 400;
+      letter-spacing: .08em;
+      color: var(--ink-3);
+      opacity: .75;
+      text-transform: none;
+    }
+
+    /* co-ocorrência: anel na cor do reservatório selecionado */
+    .gl-ring { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; border: 2px solid #c08a2e; box-shadow: 0 0 0 3px rgba(192, 138, 46, .22); }
+    .cooc-halo { pointer-events: none; }
+    .cooc-title {
+      font-family: var(--serif);
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: -.015em;
+      line-height: 1.25;
+      margin-bottom: 12px;
+    }
+    .cooc-note { font-size: 12.5px; line-height: 1.65; color: var(--ink-2); margin-top: 14px; }
+
+    .filter-group { display: flex; flex-direction: column; }
+    .filter-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px 9px 0;
+      border: none;
+      border-bottom: 1px solid var(--rule);
+      border-left: 2px solid transparent;
+      background: transparent;
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 450;
+      color: var(--ink-2);
+      cursor: pointer;
+      text-align: left;
+      transition: color var(--t), border-color var(--t), padding-left var(--t);
+    }
+    .filter-btn:last-child { border-bottom: none; }
+    .filter-btn:hover { color: var(--ink); padding-left: 8px; }
+    .filter-btn.active {
+      color: var(--ink);
+      font-weight: 550;
+      border-left-color: var(--accent);
+      padding-left: 10px;
+      background: transparent;
+    }
+    .filter-btn .fb-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+
+    @media (max-width: 900px) {
+      .grafo-shell { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div class="shell">
+  <div id="sidebar-mount"></div>
+  <main>
+    <div class="page-header">
+      <div class="eyebrow">Camada 3 — Síntese relacional</div>
+      <h2>Hospedeiro, agente e humano</h2>
+      <p>Onde as três fontes da Camada 2 se cruzam. Cada nó é uma entidade do ciclo; cada aresta, uma relação de transmissão documentada. A raiva entra com dado oficial de espécie agressora do SINAN.</p>
+    </div>
+
+    <div class="grafo-shell">
+      <div>
+        <div id="graph-wrap">
+          <div class="graph-hint">Arraste os nós · Scroll para zoom · Clique para detalhes</div>
+          <svg id="graph-svg"></svg>
+        </div>
+        <div class="controls" style="margin-top:12px">
+          <button class="btn primary" id="btn-restart">↺ Reiniciar simulação</button>
+          <button class="btn" id="btn-all">Mostrar todos</button>
+        </div>
+      </div>
+
+      <div class="info-panel">
+        <div class="ip-card">
+          <h4>Nó selecionado</h4>
+          <div id="ip-selected"><p class="ip-placeholder">Clique em um nó do grafo para ver seus detalhes e conexões.</p></div>
+        </div>
+        <div class="ip-card" id="ip-conn-card" style="display:none">
+          <h4>Conexões</h4>
+          <ul class="conn-list" id="ip-conn-list"></ul>
+        </div>
+        <div class="ip-card" id="ip-cooc-card" style="display:none">
+          <h4>Co-ocorrência <span class="h4-hint">anel</span></h4>
+          <div class="cooc-title" id="ip-cooc-title"></div>
+          <ul class="conn-list" id="ip-cooc-list"></ul>
+          <p class="cooc-note" id="ip-cooc-nota"></p>
+        </div>
+        <div class="ip-card">
+          <h4>Filtrar por categoria</h4>
+          <div class="filter-group" id="filter-group"></div>
+        </div>
+        <div class="ip-card">
+          <h4>Nós</h4>
+          <div class="graph-legend">
+            <div class="gl-item"><div class="gl-circle" style="background:#1b5e63"></div>Humano (hospedeiro final)</div>
+            <div class="gl-item"><div class="gl-circle" style="background:#5f7a3a"></div>Animal doméstico</div>
+            <div class="gl-item"><div class="gl-circle" style="background:#c08a2e"></div>Animal silvestre</div>
+            <div class="gl-item"><div class="gl-circle" style="background:#a6432d"></div>Vetor artrópode</div>
+            <div class="gl-item"><div class="gl-circle" style="background:#5b4b8a;border-radius:2px"></div>Agente patogênico</div>
+            <div class="gl-item"><div class="gl-ring"></div>Co-ocorrência no reservatório</div>
+          </div>
+          <p class="gl-note">Clique no Roedor silvestre: as doenças que ele sustenta ao mesmo tempo ganham um anel.</p>
+        </div>
+        <div class="ip-card">
+          <h4>Tipo de relação <span class="h4-hint">cor</span></h4>
+          <div class="graph-legend">
+            <div class="gl-item"><div class="gl-line" style="background:#a8a196"></div>Reservatório</div>
+            <div class="gl-item"><div class="gl-line" style="background:#a6432d"></div>Vetor</div>
+            <div class="gl-item"><div class="gl-line" style="background:#1b5e63"></div>Hospedeiro final</div>
+          </div>
+        </div>
+        <div class="ip-card">
+          <h4>Origem do dado <span class="h4-hint">traço</span></h4>
+          <div class="graph-legend">
+            <div class="gl-item"><div class="gl-line gl-solid"></div>Dado oficial — SINAN</div>
+            <div class="gl-item"><div class="gl-line gl-dashed"></div>Literatura científica</div>
+          </div>
+          <p class="gl-note">A linha sólida marca a relação com respaldo em dado oficial: só a raiva registra a espécie do animal agressor na notificação compulsória. A tracejada marca a relação estabelecida pela literatura científica.</p>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+renderSidebar('camada3-grafo.html');
+const tip=d3.select('#tooltip');
+function showTip(e,html){tip.style('opacity',1).style('left',e.clientX+14+'px').style('top',e.clientY-40+'px').html(html);}
+function hideTip(){tip.style('opacity',0);}
+
+const NODE_CONFIG={
+  humano:{cor:'#1b5e63',r:22,label:'Humano'},
+  domestico:{cor:'#5f7a3a',r:18,label:'Doméstico'},
+  silvestre:{cor:'#c08a2e',r:16,label:'Silvestre'},
+  vetor:{cor:'#a6432d',r:16,label:'Vetor'},
+  agente:{cor:'#5b4b8a',r:14,label:'Patógeno'},
+};
+// TIPO da relação → codificado apenas pela COR (o tracejado saiu daqui)
+const EDGE_CONFIG={
+  reservatorio:{cor:'#a8a196',label:'Reservatório'},
+  vetor:{cor:'#a6432d',label:'Vetor'},
+  hospedeiro_final:{cor:'#1b5e63',label:'Hospedeiro final'},
+};
+// ORIGEM do dado → codificada exclusivamente pelo TRAÇO
+// Na dúvida assume 'literatura': não afirmar respaldo oficial que não existe.
+const ORIGEM_CONFIG={
+  oficial:    {dash:null,  label:'Dado oficial (SINAN)'},
+  literatura: {dash:'5,4', label:'Literatura científica'},
+};
+const origemDe=d=>ORIGEM_CONFIG[d.origem]||ORIGEM_CONFIG.literatura;
+
+function buildGraph(){
+  const nodes=[], nodeMap={};
+  Dados.hospedeiros.forEach(h=>{
+    const cat=h.id==='humano'?'humano':h.categoria;
+    const n={id:h.id,nome:h.nome,icone:h.icone,categoria:cat,tipo:'hospedeiro'};
+    nodes.push(n); nodeMap[h.id]=n;
+  });
+  Dados.agentes.forEach(a=>{
+    const n={id:a.id,nome:a.nome,categoria:'agente',tipo:'agente',tipoAgente:a.tipo,gravidade:a.gravidade,cid:a.cid};
+    nodes.push(n); nodeMap[a.id]=n;
+  });
+  // Só inclui nós que participam de alguma aresta
+  const usados=new Set();
+  Dados.arestas.forEach(a=>{usados.add(a.source);usados.add(a.target);});
+  const nodesFiltrados=nodes.filter(n=>usados.has(n.id));
+  const links=Dados.arestas.map(a=>({source:a.source,target:a.target,tipo:a.tipo,peso:a.peso,origem:a.origem}));
+  return {nodes:nodesFiltrados,links};
+}
+
+const container=document.getElementById('graph-wrap');
+// 20 nós com charge -320 ocupam ~550px na vertical; 640 evita cortar o nó do topo
+const W=container.clientWidth||680, H=640;
+const svg=d3.select('#graph-svg').attr('width',W).attr('height',H);
+const zoom=d3.zoom().scaleExtent([0.4,3]).on('zoom',e=>graphG.attr('transform',e.transform));
+svg.call(zoom);
+const graphG=svg.append('g');
+
+const defs=svg.append('defs');
+['reservatorio','vetor','hospedeiro_final'].forEach(tipo=>{
+  const cor=EDGE_CONFIG[tipo].cor;
+  defs.append('marker').attr('id',`arrow-${tipo}`).attr('viewBox','0 0 10 10').attr('refX',28).attr('refY',5).attr('markerWidth',6).attr('markerHeight',6).attr('orient','auto-start-reverse')
+    .append('path').attr('d','M2 1L8 5L2 9').attr('fill','none').attr('stroke',cor).attr('stroke-width',1.5).attr('stroke-linecap','round').attr('stroke-linejoin','round');
+});
+
+// Nome completo em até duas linhas: o parêntese vai para baixo ("Leishmania" / "(Tegumentar)"),
+// mantendo a largura do rótulo próxima à antiga. Usado também pelo raio de colisão.
+const LABEL_MAX=24;
+function partesRotulo(nome){
+  const i=nome.indexOf(' (');
+  const [a,b]=i>0?[nome.slice(0,i),nome.slice(i+1)]:[nome,''];
+  const corta=s=>s.length>LABEL_MAX?s.slice(0,LABEL_MAX-1)+'…':s;
+  return b?[corta(a),corta(b)]:[corta(a)];
+}
+
+const {nodes,links}=buildGraph();
+const simulation=d3.forceSimulation(nodes)
+  .force('link',d3.forceLink(links).id(d=>d.id).distance(d=>d.tipo==='hospedeiro_final'?90:120).strength(0.6))
+  .force('charge',d3.forceManyBody().strength(-320))
+  .force('center',d3.forceCenter(W/2,H/2))
+  // raio cresce com a largura do rótulo (~6.3px/caractere a 11px) para os nomes longos não se sobreporem
+  .force('collision',d3.forceCollide().radius(d=>{const c=NODE_CONFIG[d.categoria];const lw=Math.max(...partesRotulo(d.nome).map(s=>s.length))*6.3;return Math.max((c?c.r:14)+10,lw*0.55+4);}));
+
+const linkSel=graphG.append('g').selectAll('line').data(links).join('line').attr('class','link-line')
+  .attr('stroke',d=>EDGE_CONFIG[d.tipo].cor).attr('stroke-width',d=>d.peso*0.6)
+  .attr('stroke-dasharray',d=>origemDe(d).dash).attr('marker-end',d=>`url(#arrow-${d.tipo})`);
+
+const nodeSel=graphG.append('g').selectAll('g.node-g').data(nodes).join('g').attr('class','node-g').style('cursor','pointer')
+  .call(d3.drag()
+    .on('start',(e,d)=>{if(!e.active)simulation.alphaTarget(0.3).restart();d.fx=d.x;d.fy=d.y;})
+    .on('drag',(e,d)=>{d.fx=e.x;d.fy=e.y;})
+    .on('end',(e,d)=>{if(!e.active)simulation.alphaTarget(0);d.fx=null;d.fy=null;}));
+
+nodeSel.each(function(d){
+  const cfg=NODE_CONFIG[d.categoria]||NODE_CONFIG.agente;
+  const el=d3.select(this);
+  // Anel de co-ocorrência: criado oculto em todo nó, por baixo da forma; updateCooc() liga/desliga
+  const hr=cfg.r+5;
+  const halo=d.tipo==='agente'
+    ?el.append('rect').attr('width',hr*2).attr('height',hr*2).attr('x',-hr).attr('y',-hr).attr('rx',6)
+    :el.append('circle').attr('r',hr);
+  halo.attr('class','cooc-halo').attr('fill','none').attr('stroke-width',2.5).attr('opacity',0);
+  if(d.tipo==='agente'){
+    el.append('rect').attr('width',cfg.r*2).attr('height',cfg.r*2).attr('x',-cfg.r).attr('y',-cfg.r).attr('rx',3).attr('fill',cfg.cor).attr('stroke','#f4f2ec').attr('stroke-width',2.5);
+  }else{
+    el.append('circle').attr('r',cfg.r).attr('fill',cfg.cor).attr('stroke','#f4f2ec').attr('stroke-width',2.5);
+  }
+  if(d.icone){el.append('text').attr('text-anchor','middle').attr('dominant-baseline','central').attr('font-size',d.categoria==='humano'?14:12).attr('y',d.tipo==='agente'?1:0).text(d.icone);}
+});
+// Rótulo de duas linhas (partesRotulo, acima); contorno na cor do fundo para ler sobre as arestas.
+nodeSel.append('text').attr('class','node-label').attr('text-anchor','middle').attr('y',d=>{const c=NODE_CONFIG[d.categoria]||NODE_CONFIG.agente;return c.r+15;}).attr('font-size',11).attr('font-weight',500).attr('fill','#1a1917')
+  .attr('stroke','#f4f2ec').attr('stroke-width',3).attr('stroke-linejoin','round').attr('paint-order','stroke')
+  .each(function(d){
+    const t=d3.select(this);
+    partesRotulo(d.nome).forEach((p,i)=>{
+      const ts=t.append('tspan').attr('x',0).text(p);
+      if(i>0)ts.attr('dy','1.2em').attr('font-size',10).attr('font-weight',400).attr('fill','#4a4741');
+    });
+  });
+
+let selectedId=null;
+nodeSel.on('mouseenter',function(e,d){if(d.id===selectedId)return;const cfg=NODE_CONFIG[d.categoria]||NODE_CONFIG.agente;showTip(e,`<strong>${d.icone||''} ${d.nome}</strong>${cfg.label}${d.cid?' · CID '+d.cid:''}`);d3.select(this).raise();})
+  .on('mouseleave',hideTip)
+  .on('click',function(e,d){e.stopPropagation();selectedId=selectedId===d.id?null:d.id;updateSelection();updateInfoPanel(selectedId?d:null);});
+svg.on('click',()=>{selectedId=null;updateSelection();updateInfoPanel(null);});
+
+// Co-ocorrência do nó selecionado (hoje só o roedor tem entrada em Dados.coocorrencia)
+const coocDe=id=>(id&&Dados.coocorrencia&&Dados.coocorrencia[id])||null;
+
+function updateSelection(){
+  const conn=new Set();
+  if(selectedId){conn.add(selectedId);links.forEach(l=>{const s=l.source.id||l.source,t=l.target.id||l.target;if(s===selectedId)conn.add(t);if(t===selectedId)conn.add(s);});}
+  // Doenças em co-ocorrência ficam acesas mesmo sem aresta direta (Maculosa chega via carrapato)
+  const cooc=coocDe(selectedId), coocSet=new Set(cooc?cooc.doencas:[]);
+  coocSet.forEach(id=>conn.add(id));
+  nodeSel.transition().duration(250).attr('opacity',d=>!selectedId||conn.has(d.id)?1:0.15);
+  linkSel.transition().duration(250).attr('opacity',d=>{if(!selectedId)return 0.6;const s=d.source.id||d.source,t=d.target.id||d.target;if(s===selectedId||t===selectedId)return 1;
+    // caminho indireto até uma doença em co-ocorrência (roedor → carrapato → maculosa)
+    return (coocSet.has(t)&&conn.has(s))||(coocSet.has(s)&&conn.has(t))?0.85:0.05;});
+  updateCooc();
+}
+
+function updateCooc(){
+  const cooc=coocDe(selectedId), coocSet=new Set(cooc?cooc.doencas:[]);
+  const sel=nodes.find(n=>n.id===selectedId);
+  const cor=sel?(NODE_CONFIG[sel.categoria]||NODE_CONFIG.agente).cor:'none';
+  nodeSel.select('.cooc-halo').interrupt().attr('stroke',cor)
+    .transition().duration(300).attr('opacity',d=>coocSet.has(d.id)?1:0);
+}
+
+function updateInfoPanel(d){
+  const sel=document.getElementById('ip-selected'), connCard=document.getElementById('ip-conn-card'), connList=document.getElementById('ip-conn-list');
+  updateCoocCard(d);
+  if(!d){sel.innerHTML='<p class="ip-placeholder">Clique em um nó do grafo para ver seus detalhes e conexões.</p>';connCard.style.display='none';return;}
+  const cfg=NODE_CONFIG[d.categoria]||NODE_CONFIG.agente;
+  sel.innerHTML=`<div class="ip-selected-name">${d.icone||''} ${d.nome}</div><span class="ip-selected-type" style="background:${cfg.cor}22;color:${cfg.cor}">${cfg.label}</span>${d.cid?`<div class="ip-row">CID-10: <span>${d.cid}</span></div>`:''}${d.tipoAgente?`<div class="ip-row">Tipo: <span>${d.tipoAgente}</span></div>`:''}${d.gravidade?`<div class="ip-row">Gravidade: <span>${d.gravidade}</span></div>`:''}`;
+  const conns=links.filter(l=>{const s=l.source.id||l.source,t=l.target.id||l.target;return s===d.id||t===d.id;});
+  if(conns.length){connCard.style.display='block';connList.innerHTML='';conns.forEach(l=>{const s=typeof l.source==='object'?l.source:nodes.find(n=>n.id===l.source);const t=typeof l.target==='object'?l.target:nodes.find(n=>n.id===l.target);const outro=s.id===d.id?t:s;const oc=NODE_CONFIG[outro.categoria]||NODE_CONFIG.agente;const ec=EDGE_CONFIG[l.tipo];const li=document.createElement('li');li.innerHTML=`<div class="conn-dot" style="background:${oc.cor}"></div><span>${outro.icone||''} ${outro.nome}</span><span class="conn-tipo">${ec.label}</span>`;connList.appendChild(li);});}else{connCard.style.display='none';}
+}
+
+function updateCoocCard(d){
+  const card=document.getElementById('ip-cooc-card');
+  const cooc=coocDe(d&&d.id);
+  if(!cooc){card.style.display='none';return;}
+  const vizinhos=id=>links.filter(l=>(l.source.id||l.source)===id).map(l=>l.target.id||l.target);
+  const diretos=new Set(vizinhos(d.id));
+  document.getElementById('ip-cooc-title').textContent=cooc.titulo;
+  document.getElementById('ip-cooc-nota').textContent=cooc.nota;
+  const list=document.getElementById('ip-cooc-list'); list.innerHTML='';
+  cooc.doencas.forEach(id=>{
+    const ag=nodes.find(n=>n.id===id); if(!ag)return;
+    // sem aresta direta: procura o intermediário (ex.: carrapato)
+    const via=diretos.has(id)?null:nodes.find(n=>diretos.has(n.id)&&vizinhos(n.id).includes(id));
+    const li=document.createElement('li');
+    li.innerHTML=`<div class="conn-dot" style="background:${NODE_CONFIG.agente.cor};border-radius:2px"></div><span>${ag.nome}</span><span class="conn-tipo">${via?'via '+via.nome.split(' (')[0]:'direto'}</span>`;
+    list.appendChild(li);
+  });
+  card.style.display='block';
+}
+
+const categorias=[{key:null,label:'Todos os nós',cor:'#85807a'},{key:'humano',label:'Humano',cor:'#1b5e63'},{key:'domestico',label:'Animal doméstico',cor:'#5f7a3a'},{key:'silvestre',label:'Animal silvestre',cor:'#c08a2e'},{key:'vetor',label:'Vetor',cor:'#a6432d'},{key:'agente',label:'Patógeno',cor:'#5b4b8a'}];
+const filterGroup=document.getElementById('filter-group');
+let filtroAtivo=null;
+categorias.forEach(cat=>{
+  const btn=document.createElement('button');
+  btn.className='filter-btn'+(cat.key===null?' active':'');
+  btn.innerHTML=`<div class="fb-dot" style="background:${cat.cor}"></div>${cat.label}`;
+  btn.addEventListener('click',()=>{
+    filtroAtivo=cat.key;
+    document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active')); btn.classList.add('active');
+    selectedId=null; updateInfoPanel(null); updateCooc();
+    nodeSel.transition().duration(300).attr('opacity',d=>!filtroAtivo||d.categoria===filtroAtivo?1:0.1);
+    linkSel.transition().duration(300).attr('opacity',d=>{if(!filtroAtivo)return 0.6;const s=typeof d.source==='object'?d.source:nodes.find(n=>n.id===d.source);const t=typeof d.target==='object'?d.target:nodes.find(n=>n.id===d.target);return s.categoria===filtroAtivo||t.categoria===filtroAtivo?0.8:0.04;});
+  });
+  filterGroup.appendChild(btn);
+});
+
+simulation.on('tick',()=>{
+  linkSel.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y).attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);
+  nodeSel.attr('transform',d=>`translate(${d.x},${d.y})`);
+});
+
+document.getElementById('btn-restart').addEventListener('click',()=>simulation.alpha(1).restart());
+document.getElementById('btn-all').addEventListener('click',()=>{
+  filtroAtivo=null;selectedId=null;
+  document.querySelectorAll('.filter-btn').forEach((b,i)=>b.classList.toggle('active',i===0));
+  nodeSel.transition().duration(300).attr('opacity',1);
+  linkSel.transition().duration(300).attr('opacity',0.6);
+  updateInfoPanel(null); updateCooc();
+});
+</script>
+</body>
+</html>
